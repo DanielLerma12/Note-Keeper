@@ -3,8 +3,28 @@ import { api } from '../api'
 import { Icon } from '../icons'
 import type { SessionInfo } from '../types'
 
+// Remembers the last username/email so the sign-in form comes prefilled. It is
+// only a convenience: the password is never stored here, the browser handles it.
+const LAST_IDENTIFIER_KEY = 'notekeeper:last-identifier'
+
+function readLastIdentifier() {
+  try {
+    return localStorage.getItem(LAST_IDENTIFIER_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function saveLastIdentifier(value: string) {
+  try {
+    localStorage.setItem(LAST_IDENTIFIER_KEY, value)
+  } catch {
+    // Private mode or storage full: the form still works, it just won't prefill.
+  }
+}
+
 export function SignIn({ onSignedIn }: { onSignedIn: (session: SessionInfo) => void }) {
-  const [identifier, setIdentifier] = useState('')
+  const [identifier, setIdentifier] = useState(readLastIdentifier)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -17,7 +37,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: SessionInfo) => v
     setError('')
     setSubmitting(true)
     try {
-      onSignedIn(await api.signIn(identifier.trim(), password))
+      const session = await api.signIn(identifier.trim(), password)
+      saveLastIdentifier(identifier.trim())
+      onSignedIn(session)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't sign in")
       setSubmitting(false)
@@ -39,7 +61,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: SessionInfo) => v
             type="text"
             autoComplete="username"
             autoCapitalize="none"
-            autoFocus
+            autoFocus={!identifier}
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
           />
@@ -51,6 +73,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: SessionInfo) => v
             <input
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
+              autoFocus={!!identifier}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
